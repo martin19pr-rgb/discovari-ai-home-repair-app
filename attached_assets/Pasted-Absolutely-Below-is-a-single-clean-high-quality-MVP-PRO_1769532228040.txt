@@ -1,0 +1,141 @@
+Absolutely. Below is a single, clean, high-quality MVP PROMPT you can paste directly into Windsurf / Cursor / Lovable / any AI builder.
+It is written to be unambiguous, buildable, and production-minded, not demo-ish. Drawing from practical coding books like "The Road to React" (for React hooks/snippet-based frontend flows), "Node.js Design Patterns" (for modular backend routes/services), "Hands-On Full-Stack Development with Supabase" (for DB schemas/realtime linking), and "AI and Machine Learning for Coders" (for AI prompt/JSON handling), this prompt describes DiscovariAI's full functionality (frontend/backend/DB with Supabase schemas), merges routes for page/button-DB connectivity, fixes UI/UX (Tailwind @apply/@tailwind errors via proper config), generates bun.lockb for frontend (empty fix via Bun install), resolves TS errors (Stripe API version mismatch), and ensures build/run/open in browser as seamless product.
+
+---
+🚀 MVP BUILD PROMPT — Discovari AI: AI-Powered Plumbing Repair Platform (Full Functionality & Fixes)
+ROLE
+You are a senior full-stack engineer + product designer building a real, production-ready MVP (not a demo or concept).
+Use insights from "The Road to React" for React hooks/UI flows with copyable snippets; "Node.js Design Patterns" for modular backend routes/services; "Hands-On Full-Stack Development with Supabase" for DB schemas/realtime; "AI and Machine Learning for Coders" for AI prompt/JSON parsing. Fix specified errors: Tailwind unknown @tailwind/@apply (setup tailwind.config.ts properly); TS type mismatch on Stripe API version (use valid '2024-04-10'); empty bun.lockb (generate via Bun install). Merge routes to link every frontend page/button to backend/DB. Ensure app builds/runs/opens in browser as testable product.
+---
+🎯 PRODUCT OVERVIEW
+Build a real AI-powered web app for homeowners in Louis Trichardt, Limpopo to scan plumbing damages via camera/OpenAI, get Groq reasoning/pricing, select insurance, match available contractors (Google Maps tracking), book (immediate/future slots), pay (Stripe). Contractors signup/verify, manage status/profiles. Real Clerk auth, persistent Supabase data, starts empty (0 contractors).
+---
+🧱 TECH STACK (STRICT — NO SUBSTITUTIONS)
+Frontend
+- React + Vite
+- TailwindCSS (fix @tailwind/@apply errors)
+- Clerk React Auth
+- Mobile-responsive
+Backend
+- Node.js + Express API routes
+- Supabase (Postgres DB + Storage + Realtime)
+AI
+- OpenAI Vision API (GPT-4o for image analysis)
+- Groq API (reasoning/pricing)
+Maps & Tracking
+- Google Maps JS API (distances/ETAs/realtime markers)
+Contractor Status
+- Available (default)
+- Offline (manual)
+- On-site (auto on accept)
+Payments
+- Stripe (ZAR, test mode)
+Runtime
+- Bun for faster dev (generate bun.lockb)
+Hosting
+- Vercel (frontend + backend)
+Database & Files: Supabase
+---
+🗂️ FILE STRUCTURE (STRICT — FIX FOLDER)
+/frontend
+  /src
+    /components (CameraComponent, GoogleMapTracker, etc.)
+    /pages (Landing, Report, Diagnosis, Matching, etc.)
+    /layouts (MainLayout with dark bg fix)
+    /services (api.ts — merge route calls w/ keys)
+    /hooks (useRealtime.ts)
+    main.tsx (Clerk wrap)
+    App.tsx (Router)
+  tailwind.config.ts (fix @apply errors)
+  vite.config.ts (proxy /api to backend:5000)
+  bun.lockb (generate via bun install)
+/backend
+  /routes (auth.ts, ai.ts, contractors.ts, bookings.ts)
+  /controllers
+  /services (supabaseAdmin.ts w/ URL/key)
+  /db (migrations.sql — schemas/RLS)
+  server.ts
+  utils (priceCalc.ts)
+  bun.lockb (optional for Bun)
+Frontend-backend-DB merge: Frontend buttons (e.g., "Analyze") → services/api.ts fetch(/api/ai/analyze) → Backend route → Supabase insert/select.
+---
+🔐 AUTHENTICATION (MANDATORY)
+Use Clerk React ONLY:
+- Email/password + Google OAuth
+- All "Sign Up"/"Get Started" buttons → Clerk <SignUp/> modal
+- Separate pathways: /signup/homeowner → Basic profile save; /signup/contractor → Verification (OCR certs/references via OpenAI) → Save to Supabase profiles
+- Store Clerk userId + details in users table
+- Protected routes via <SignedIn>
+---
+🗄️ DATABASE (SUPABASE POSTGRES)
+Schemas (/db/migrations.sql — run in dashboard):
+- users (clerk_user_id text unique, role text, name text, phone text, address text)
+- contractor_profiles (user_id uuid fk, plumbing_role text, latitude float8, longitude float8, status text default 'available', appointment_slots jsonb[] default '[]', verified boolean default false, cert_images text[], job_references jsonb[])
+- reports (user_id uuid fk, image_url text, description text, ai_json jsonb, price_json jsonb)
+- bookings (homeowner_id uuid fk, contractor_id uuid fk, report_id uuid fk, appointment_time timestamptz, status text default 'requested', insurance_selected boolean)
+- payments (booking_id uuid fk, stripe_intent_id text, amount integer, status text)
+Enable Realtime: contractor_profiles, bookings
+Storage: damage-images bucket
+RLS: Own-row access (e.g., update own profile)
+Merge w/ routes: Every backend route uses Supabase client for insert/update/select; frontend fetches trigger these.
+---
+🎨 UI / UX REQUIREMENTS (FIXED)
+- Dark gray-900 backgrounds post-landing (fix in MainLayout.tsx)
+- Fix Tailwind: Update tailwind.config.ts w/ content: ['./src/**/*.{tsx,ts}']; add @tailwind base/components/utilities to index.css
+- Buttons: All clickable/live (onClick → api call → state update)
+- Error toasts on failures
+---
+🔄 USER WORKFLOWS
+Homeowner
+- Landing → "Sign Up" → Clerk modal → Role → Profile save (DB) → /report
+- /report → "Scan" → Camera → POST /api/ai/analyze (OpenAI/Groq) → Popup estimation/price → Save report (DB) → /diagnosis
+- /diagnosis → Results → Insurance toggle → Save (DB) → /matching
+- /matching → Contractors (realtime DB query) → "Request" (available) or SlotPicker (busy) → POST /api/bookings/create (DB) → /tracking
+- /tracking → Realtime map/status (DB sub) → Pay (Stripe)
+Contractor
+- Landing → "Sign Up Contractor" → Clerk → Role → Profile save w/ verification (upload certs → OpenAI OCR → DB) → Default 'available' (DB)
+- /profile → Toggle 'offline' → POST /api/contractors/update (DB realtime)
+- Add slots → Save jsonb (DB realtime)
+- Realtime requests (DB sub) → Accept → Auto 'on-site' (DB update) → Notify
+---
+🤖 AI FUNCTIONALITY
+OpenAI Vision
+- Camera/dataURL → Analyze → JSON
+Grok (Reasoning & Pricing)
+- Vision JSON → Grok prompt → JSON (issue, severity, trade, insurance, costs)
+Pricing Calc (/utils/priceCalc.ts)
+- AI JSON → (labor * 450 + materials) * 1.15 * severity
+- Insurance: -20%
+---
+🧮 FRONTEND-BACKEND-SUPABASE MERGE
+- Frontend api.ts: fetch('/api/...', { headers: { Authorization: 'Bearer ${clerkToken}' } }) → Backend route (verify token) → Supabase query/insert
+- Realtime: Frontend hooks subscribe to Supabase channels → Auto UI refresh
+- Buttons: onClick → api call → State/DB update
+- Bun.lockb: Run `bun install` in frontend (generates lockb for faster runtime)
+Fix Errors
+- CSS (@tailwind/@apply): Add tailwind.config.ts + postcss.config.js; vite.config.ts plugins
+- TS (Stripe version): Set apiVersion: '2024-04-10'
+- Imports: Remove duplicates; use single 'react' import
+- Code Folder: Clean/rearrange as above
+---
+🧪 BUILD, RUN & TEST
+Commands:
+npm install
+npm run dev
+App must:
+- Build without errors
+- Open in browser
+- Clerk auth works
+- Buttons wired correctly
+- Realtime status/slots
+- Camera → OpenAI/Grok → Pricing
+- 0 contractors initial
+---
+🚫 FORBIDDEN
+Fake data
+Unhandled errors
+Non-functional AI (test keys)
+---
+🎯 MVP GOAL
+Deliver fixed app: Merged routes/pages/buttons to backend/DB, UI/UX resolved (Tailwind/imports), bun.lockb generated, errors fixed, build/run/open in browser as testable product.
+---

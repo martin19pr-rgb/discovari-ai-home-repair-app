@@ -1,0 +1,9 @@
+{
+  "telemetryNoticeVersion": "1",
+  "development": {
+    "allowedOrigins": ["http://localhost:5000", "http://localhost:3000"]
+  },
+  "production": {
+    "allowedOrigins": []
+  }
+}

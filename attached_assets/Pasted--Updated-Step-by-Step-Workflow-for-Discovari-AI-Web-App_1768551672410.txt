@@ -1,0 +1,72 @@
+### Updated Step-by-Step Workflow for Discovari AI Web App (Live Mode with Enhanced Features)
+
+This updated workflow builds on the previous version, transitioning the app from demo mode to a fully live, production-ready application. It incorporates persistent user storage, functioning API keys, a voice-enabled AI assistant for matching and scheduling, contractor status management (offline, on-site, available), re-enabled camera scanning, insurance options, an informative landing page, real-world price calculations, and a clean user experience without demo elements (e.g., no OTP prompts or pseudo-data). The app now uses a backend database (e.g., MongoDB or PostgreSQL) for permanent storage, JWT-based authentication for persistent logins, and integrates voice AI (e.g., via Web Speech API or third-party like Google Cloud Speech-to-Text for voice input).
+
+The workflow assumes:
+- Backend updates: Real APIs with keys (e.g., Google Maps API key, Stripe for payments, Twilio for OTP if needed—but minimized for live mode).
+- Frontend: Clean JavaScript code (based on your provided snippet, with demo parts removed, camera re-enabled).
+- AI Integration: Voice AI uses speech recognition for input and synthesis for output, enhancing the assistant to handle matching, scheduling, and explanations.
+- Prices: Based on real-world South African rates (e.g., roof repair ~R8,000–R15,000), pulled from a backend pricing engine or API.
+
+#### 1. **Landing Page and Initial User Education**
+   - **User Action**: Visits the homepage (e.g., #landing). New users see comprehensive info about the company.
+   - **App Response**: Displays a clean, informative landing page with sections like:
+     - Company Overview: "Discovari AI connects homeowners in South Africa (e.g., Louis Trichardt, Limpopo) with vetted contractors for fast, AI-powered home repairs."
+     - How It Works: Step-by-step guide (report damage, AI diagnosis, matching, booking, tracking).
+     - Services: List of categories (e.g., roofing, plumbing) with real-world price ranges (e.g., "Roof leak: R8,000–R15,000 based on size/severity").
+     - Benefits: AI explanations, insurance options, voice scheduling, 24/7 support.
+     - Testimonials, FAQ, Contact, Privacy Policy.
+     - Call-to-Action: "Sign Up as Homeowner" or "Sign In".
+   - **AI Assistant Involvement**: Greets via voice (if microphone permitted): "Welcome to Discovari AI! Tell me about your home issue, or sign up to get started."
+   - **Key Changes for Live Mode**: No demo elements; use real backend for dynamic content (e.g., fetch /api/v1/content for landing info). Personalize for user location (e.g., "Local contractors in Limpopo available now").
+
+#### 2. **User Signup and Persistent Login**
+   - **User Action**: Clicks "Sign Up" (as homeowner or contractor). Enters email, password, address (e.g., Louis Trichardt), and role. Optionally verifies via email OTP (live mode uses real Twilio API).
+   - **App Response**: Calls /api/v1/auth/signup to create user in backend database (e.g., stores email, hashed password, address, role). Returns JWT token stored in cookies/localStorage for persistent sessions. Users stay logged in across sessions/devices.
+   - **AI Assistant Involvement**: Voice prompt: "Speak your details or type them in." Confirms: "Account created! You're now signed in as a homeowner."
+   - **Key Changes for Live Mode**: Permanent storage in database (no localStorage-only). JWT for auth (e.g., verify on each API call). Remove demo OTP prompt; use real email verification.
+
+#### 3. **Damage Reporting with Camera Scanning**
+   - **User Action**: Navigates to "Report" (#report). Describes issue via text or voice (e.g., "Speak: My roof is leaking"). Uploads photo or scans via camera (re-enabled with user permission).
+   - **App Response**: Gates to signed-in users. Enables camera via `navigator.mediaDevices.getUserMedia` (environment-facing). Converts scan/upload to data URL, calls /api/v1/diagnose with description/media.
+   - **AI Assistant Involvement**: Voice-enabled: Listens to spoken description, transcribes, and analyzes. Provides initial feedback: "Got it—sounds like a roof leak. Scanning now for details."
+   - **Key Changes for Live Mode**: Re-enable camera (add back modal, stream, photo capture). Use functioning API keys (e.g., for image processing via Google Vision if integrated). Store reports in database linked to user ID.
+
+#### 4. **AI-Enhanced Damage Explanation**
+   - **User Action**: Views diagnosis results.
+   - **App Response**: Displays AI output (category, real-world estimate based on location/size, time, confidence). Uses backend pricing engine for accurate calculations (e.g., base price + labor + materials, adjusted for ZA rates).
+   - **AI Assistant Involvement**: Voice/text explanation: Empathetic ack ("Sorry about the leak in your Louis Trichardt home—let's fix it."), cause/severity/risks, fixes. Enhances with voice: "Would you like me to explain this out loud?"
+   - **Key Changes for Live Mode**: Prices match real-world (e.g., query external API like Numbeo for ZA costs, or static DB with updates). No pseudo-data; fail gracefully if API down.
+
+#### 5. **Insurance Options**
+   - **User Action**: Opts into coverage during/after diagnosis (e.g., modal pops up).
+   - **App Response**: Fetches /api/v1/insurance/options, shows plans (e.g., "Roof Coverage: R200/mo, covers up to R10,000"). Stores selection in user profile DB.
+   - **AI Assistant Involvement**: Voice suggests: "This leak qualifies for our Roof Plan—want to add it for R200/mo?"
+   - **Key Changes for Live Mode**: Enable real integrations (e.g., Stripe for premiums). Link to diagnosis for tailored options.
+
+#### 6. **Contractor Matching with Voice AI**
+   - **User Action**: Proceeds to "Matching" (#matching).
+   - **App Response**: Calls /api/v1/match with user location/issue. Filters by contractor status (offline: unavailable; on-site: busy; available: ready). Displays 3-5 matches with real ETAs/distances (using Google Maps API key).
+   - **AI Assistant Involvement**: Voice-enabled matching: "Based on your leak, I recommend these contractors. Speak 'Select John' to book." Suggests appointments: "When are you available at home? e.g., 'Tomorrow 10 AM'." Schedules via voice, stores in DB.
+   - **Key Changes for Live Mode**: Contractor statuses updated real-time via /api/v1/contractor/status (polled every 5s). Use functioning Google Maps key for accurate routing. Remove demo matches; use DB of real contractors.
+
+#### 7. **Booking, Scheduling, and Tracking**
+   - **User Action**: Books via button or voice ("Book now for 10 AM").
+   - **App Response**: Stores booking in DB, starts real-time tracking on map. Contractor updates status (available → on-site → offline post-job).
+   - **AI Assistant Involvement**: Voice scheduling: Suggests slots based on homeowner input and contractor availability. Confirms: "Appointment set for 10 AM tomorrow—track here."
+   - **Key Changes for Live Mode**: Real geolocation/tracking (with permissions). No demo timers; use WebSockets for live updates.
+
+#### 8. **Communication, Job Completion, and Payment**
+   - **User Action**: Chats with contractor, confirms job done, pays.
+   - **App Response**: Real chat via /api/v1/chat (WebSockets for live). Completes job, applies insurance discounts, processes payment (Stripe API key).
+   - **AI Assistant Involvement**: Voice moderates: "Need help chatting? Tell me what to say." Post-job: "Job complete! Guarantee until [date]. Rate the service?"
+   - **Key Changes for Live Mode**: Real payments with calculations (e.g., base + VAT, no variance from ZA market rates). Store history in DB.
+
+#### Additional Live Mode Enhancements:
+- **API Keys**: Ensure all (Google Maps, Stripe, Twilio, Speech APIs) are configured in backend env vars.
+- **Clean Experience**: Remove all demo code (e.g., pseudo-diagnosis, OTP prompts). Users sign in once, stay logged.
+- **Security/Privacy**: JWT auth, HTTPS, consent for camera/voice/location.
+- **Scalability**: Backend DB for all data; cron jobs for status cleanups.
+- **Testing**: Deploy to live server (e.g., Vercel/Heroku), test with real users in Limpopo.
+
+This workflow makes the app fully live and user-friendly. If you need code snippets (e.g., updated JS for camera/voice) or backend schema, let me know! 🚀

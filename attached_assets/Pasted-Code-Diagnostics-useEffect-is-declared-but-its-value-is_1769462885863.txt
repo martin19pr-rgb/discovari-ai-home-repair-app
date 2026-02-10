@@ -1,0 +1,70 @@
+Code Diagnostics
+'useEffect' is declared but its value is never read.
+(typescript)
+Ln 1, Col 10
+'RedirectToSignIn' is declared but its value is never read.
+(typescript)
+Ln 9, Col 3
+Cannot find module '@/contexts/WorkflowContext' or its corresponding type declarations.
+(typescript)
+Ln 17, Col 34
+Cannot find module '@/hooks/use-auth' or its corresponding type declarations.
+(typescript)
+Ln 18, Col 25
+Cannot find module '@/layouts/MainLayout' or its corresponding type declarations.
+(typescript)
+Ln 20, Col 24
+Cannot find module '@/layouts/AuthLayout' or its corresponding type declarations.
+(typescript)
+Ln 21, Col 24
+Cannot find module '@/pages/Home' or its corresponding type declarations.
+(typescript)
+Ln 25, Col 22
+Cannot find module '@/pages/login' or its corresponding type declarations.
+(typescript)
+Ln 26, Col 23
+Cannot find module '@/pages/auth/Register' or its corresponding type declarations.
+(typescript)
+Ln 27, Col 26
+Cannot find module '@/pages/auth/ForgotPassword' or its corresponding type declarations.
+(typescript)
+Ln 28, Col 32
+Cannot find module '@/pages/dashboard' or its corresponding type declarations.
+(typescript)
+Ln 29, Col 27
+Cannot find module '@/pages/damage/report' or its corresponding type declarations.
+(typescript)
+Ln 30, Col 30
+Cannot find module '@/pages/damage/diagnosis' or its corresponding type declarations.
+(typescript)
+Ln 31, Col 33
+Cannot find module '@/pages/DamageForm' or its corresponding type declarations.
+(typescript)
+Ln 32, Col 24
+Cannot find module '@/pages/contractors' or its corresponding type declarations.
+(typescript)
+Ln 33, Col 29
+Cannot find module '@/pages/bookings' or its corresponding type declarations.
+(typescript)
+Ln 34, Col 26
+Cannot find module '@/pages/chat' or its corresponding type declarations.
+(typescript)
+Ln 35, Col 22
+Cannot find module '@/pages/profile' or its corresponding type declarations.
+(typescript)
+Ln 36, Col 25
+Cannot find module '@/pages/settings' or its corresponding type declarations.
+(typescript)
+Ln 37, Col 26
+Cannot find module '@/pages/insurance' or its corresponding type declarations.
+(typescript)
+Ln 38, Col 27
+Cannot find module '@/pages/tracking' or its corresponding type declarations.
+(typescript)
+Ln 39, Col 26
+Cannot find module '@/pages/api-test' or its corresponding type declarations.
+(typescript)
+Ln 40, Col 25
+'afterSignOutUrl' is deprecated.
+(typescript)
+Ln 167, Col 35
