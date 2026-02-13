@@ -16,6 +16,7 @@ import paymentRoutes from "./routes/payments";
 import userRoutes from "./routes/users";
 import contactRoutes from "./routes/contact";
 import warrantyInsuranceRoutes from "./routes/warranty-insurance";
+import chatRoutes from "./routes/chat";
 import { startAllCronJobs, stopAllCronJobs } from "./services/cronJobService";
 import { supabaseAdmin } from "./services/supabaseAdmin";
 import {
@@ -171,6 +172,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api", warrantyInsuranceRoutes); // Warranty and Insurance routes
+app.use("/api/chat", chatRoutes); // Chat and messaging routes
 
 // Error handling
 app.use(

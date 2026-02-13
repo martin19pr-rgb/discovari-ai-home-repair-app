@@ -14,8 +14,8 @@ const ContractorSignup = () => {
   useEffect(() => {
     if (isLoaded && isSignedIn && user) {
       // First, set the contractor role if not already set
-      const currentRole = user.publicMetadata?.role as string;
-      if (currentRole !== "contractor") {
+      const userRole = (user?.unsafeMetadata?.role as string) || 'homeowner';
+      if (userRole !== "contractor") {
         user.update({
           unsafeMetadata: {
             role: "contractor",
@@ -26,7 +26,7 @@ const ContractorSignup = () => {
       }
 
       // Redirect to contractor onboarding
-      const profileStep = (user.publicMetadata?.profileStep as number) || 0;
+      const profileStep = (user.unsafeMetadata?.profileStep as number) || 0;
 
       if (profileStep < 5) {
         // Haven't completed onboarding, go to unified onboarding page

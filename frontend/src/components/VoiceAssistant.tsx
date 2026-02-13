@@ -228,7 +228,7 @@ export default function VoiceAssistant({
           body: JSON.stringify({
             transcript: voiceTranscript,
             userId: user?.id,
-            userLocation: user?.publicMetadata?.location, // If available
+            userLocation: user?.unsafeMetadata?.location, // If available
           }),
         });
 
@@ -259,7 +259,7 @@ export default function VoiceAssistant({
         setWorkflowStatus(null);
       }
     },
-    [user?.id, user?.publicMetadata?.location, speak],
+    [user?.id, user?.unsafeMetadata?.location, speak],
   );
 
   /**

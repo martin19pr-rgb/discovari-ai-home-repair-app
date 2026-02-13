@@ -9,7 +9,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { format } from 'date-fns';
-import { CalendarIcon, Clock, MapPin, CheckCircle } from 'lucide-react';
+import { CalendarIcon, Clock, MapPin, CheckCircle, MessageSquare } from 'lucide-react';
 import { apiService, AppointmentSlot, Booking, Contractor } from '@/services/apiService';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/hooks/use-auth';
@@ -296,6 +296,15 @@ export default function BookingsPage() {
             onClick={() => navigate(-1)}
           >
             Back
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => navigate('/messages')}
+            className="flex items-center gap-2"
+          >
+            <MessageSquare className="h-4 w-4" />
+            Chat with Contractor
           </Button>
           <Button
             type="submit"

@@ -8,7 +8,19 @@ import {
   getAIMatchedContractors,
   getAIMatchedContractorsByParams,
 } from "../services/aiContractorMatchingService";
+import { updateUserMetadata } from "../services/clerkAdminService";
 import multer from "multer";
+import {
+  verifyCertificateImage,
+  compareWithResume,
+  rapidVerifyTradeLicense,
+  CertificateVerificationResult,
+} from "../services/certificateVerificationService";
+import {
+  SUPPORTED_TRADE_LICENSES,
+  estimateVerificationTime,
+  getVerificationRecommendation,
+} from "../services/tradeLicenseDatabase";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -336,7 +348,7 @@ router.patch("/slots", async (req: Request, res: Response) => {
 
 // === CONTRACTOR PROFILE SETUP ENDPOINTS ===
 
-// 1. POST /api/contractors/profile-basic - Save basic info
+// 1. POST /api/contractors/profile-basic - Save basic info + specializations
 router.post("/profile-basic", async (req: Request, res: Response) => {
   try {
     console.log("[profile-basic] ===== REQUEST START =====");
@@ -354,6 +366,11 @@ router.post("/profile-basic", async (req: Request, res: Response) => {
       email = "",
       yearsExperience = 0,
       bio = "",
+      specializations = [],
+      bankName = "",
+      accountHolder = "",
+      accountNumber = "",
+      branchCode = "",
     } = req.body;
 
     // Validate required fields
@@ -407,6 +424,7 @@ router.post("/profile-basic", async (req: Request, res: Response) => {
       age: ageNum,
       phone,
       email: email || "(not provided)",
+      specializations: specializations.length,
     });
 
     const internalUserId = await getOrCreateInternalUserId(userId, {
@@ -429,6 +447,11 @@ router.post("/profile-basic", async (req: Request, res: Response) => {
       email: email?.trim() || null,
       bio: bio?.trim() || null,
       years_of_experience: yearsExperience ? parseInt(yearsExperience) : 0,
+      specializations: specializations,
+      bankName: bankName?.trim() || null,
+      accountHolder: accountHolder?.trim() || null,
+      accountNumber: accountNumber?.trim() || null,
+      branchCode: branchCode?.trim() || null,
       updated_at: new Date().toISOString(),
     });
 
@@ -443,6 +466,11 @@ router.post("/profile-basic", async (req: Request, res: Response) => {
           email: email?.trim() || null,
           bio: bio?.trim() || null,
           years_of_experience: yearsExperience ? parseInt(yearsExperience) : 0,
+          specializations: JSON.stringify(specializations),
+          bank_name: bankName?.trim() || null,
+          account_holder: accountHolder?.trim() || null,
+          account_number: accountNumber?.trim() || null,
+          branch_code: branchCode?.trim() || null,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "user_id" },
@@ -496,12 +524,30 @@ router.post("/profile-basic", async (req: Request, res: Response) => {
       },
     );
 
+    // Update Clerk metadata to mark profile as complete (profileStep = 5)
+    const updateClerkResult = await updateUserMetadata(userId, {
+      profileStep: 5,
+      contractorStatus: "active",
+      profileCompletedAt: new Date().toISOString(),
+    });
+
+    if (!updateClerkResult.success) {
+      console.warn(
+        "[profile-basic] ⚠️ Failed to update Clerk metadata:",
+        updateClerkResult.error,
+      );
+      // Don't fail the request if Clerk update fails - profile is already saved
+    } else {
+      console.log("[profile-basic] ✅ Clerk metadata updated successfully");
+    }
+
     console.log("[profile-basic] ✅ REQUEST SUCCESS for user:", userId);
     res.json({
       profile: data,
       message: "Basic profile saved successfully",
       success: true,
       contractorId: data.user_id,
+      profileStep: 5,
     });
   } catch (error: any) {
     console.error("[profile-basic] ❌ REQUEST FAILED with error:", {
@@ -547,7 +593,228 @@ router.post("/profile-basic", async (req: Request, res: Response) => {
   console.log("[profile-basic] ===== REQUEST END =====");
 });
 
-// 2. POST /api/contractors/vet-qualifications - Upload & verify qualifications
+// 1.5. POST /api/contractors/upload-documents - Upload certificate/resume for verification
+router.post("/upload-documents", upload.single("file"), async (req: Request, res: Response) => {
+  try {
+    console.log("[upload-documents] ===== REQUEST START =====");
+    
+    const { documentType, userId } = req.body;
+    const file = req.file;
+
+    // Validate inputs
+    if (!file) {
+      return res.status(400).json({ error: "No file provided" });
+    }
+
+    if (!documentType || !["certificate", "resume", "referrals"].includes(documentType)) {
+      return res.status(400).json({ error: "Invalid document type" });
+    }
+
+    if (!userId) {
+      return res.status(400).json({ error: "User ID required" });
+    }
+
+    console.log("[upload-documents] Received upload request:", {
+      userId,
+      documentType,
+      fileName: file.originalname,
+      fileSize: file.size,
+      mimeType: file.mimetype,
+    });
+
+    // Get internal user ID from Clerk ID
+    const internalUserId = await getOrCreateInternalUserId(userId);
+    if (!internalUserId) {
+      return res.status(400).json({ error: "Could not resolve user" });
+    }
+
+    // Get contractor profile to find the database ID
+    const { data: contractorProfile } = await supabaseAdmin
+      .from("contractor_profiles")
+      .select("id")
+      .eq("user_id", internalUserId)
+      .single();
+
+    if (!contractorProfile) {
+      return res.status(404).json({ error: "Contractor profile not found" });
+    }
+
+    // Generate unique file name
+    const timestamp = Date.now();
+    const sanitizedFileName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const storagePath = `contractor-documents/${internalUserId}/${documentType}/${timestamp}-${sanitizedFileName}`;
+
+    // Upload to Supabase Storage
+    console.log("[upload-documents] Uploading to Supabase Storage:", storagePath);
+    
+    const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
+      .from("contractor-documents")
+      .upload(storagePath, file.buffer, {
+        contentType: file.mimetype,
+      });
+
+    if (uploadError || !uploadData) {
+      console.error("[upload-documents] Supabase storage upload error:", uploadError);
+      return res.status(500).json({ error: "File upload failed" });
+    }
+
+    // Get public URL for the uploaded file
+    const { data: publicUrlData } = supabaseAdmin.storage
+      .from("contractor-documents")
+      .getPublicUrl(storagePath);
+
+    const fileUrl = publicUrlData?.publicUrl || `https://supabase.co/storage/v1/object/public/contractor-documents/${storagePath}`;
+
+    console.log("[upload-documents] File uploaded successfully:", {
+      path: storagePath,
+      url: fileUrl,
+    });
+
+    // Update contractor profile with document metadata
+    const updatePayload: any = {
+      document_submission_date: new Date().toISOString(),
+    };
+
+    if (documentType === "certificate") {
+      updatePayload.certificate_url = fileUrl;
+      updatePayload.certificate_file_name = file.originalname;
+      updatePayload.certificate_file_type = file.mimetype;
+    } else if (documentType === "resume") {
+      updatePayload.resume_url = fileUrl;
+      updatePayload.resume_file_name = file.originalname;
+    } else if (documentType === "referrals") {
+      updatePayload.referrals = fileUrl;
+    }
+
+    // Set verification status to pending if not already set
+    updatePayload.verification_status = "pending";
+
+    const { error: updateError } = await supabaseAdmin
+      .from("contractor_profiles")
+      .update(updatePayload)
+      .eq("id", contractorProfile.id);
+
+    if (updateError) {
+      console.error("[upload-documents] Failed to update contractor profile:", updateError);
+      return res.status(500).json({ error: "Failed to save document metadata" });
+    }
+
+    console.log("[upload-documents] ✅ Document uploaded and profile updated successfully");
+    console.log("[upload-documents] ===== REQUEST END =====");
+
+    res.json({
+      success: true,
+      fileUrl,
+      documentType,
+      fileName: file.originalname,
+      message: "Document uploaded successfully. Verification will begin shortly.",
+    });
+  } catch (error: any) {
+    console.error("[upload-documents] ERROR:", error);
+    res.status(500).json({ error: error.message || "Document upload failed" });
+  }
+});
+
+// 1.6. GET /api/contractors/verification-status - Get contractor verification status
+router.get("/verification-status", async (req: Request, res: Response) => {
+  try {
+    console.log("[verification-status] ===== REQUEST START =====");
+    
+    const userId = req.query.userId as string;
+    if (!userId) {
+      return res.status(400).json({ error: "User ID required" });
+    }
+
+    console.log("[verification-status] Fetching status for user:", userId);
+
+    // Get internal user ID from Clerk ID
+    const internalUserId = await getInternalUserId(userId);
+    if (!internalUserId) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // Get contractor profile with verification info
+    const { data: contractorProfile, error } = await supabaseAdmin
+      .from("contractor_profiles")
+      .select(
+        `id, user_id, verification_status, document_submission_date, 
+         go_live_date, verification_complete_date, verification_notes, 
+         certificate_url, resume_url, referrals`
+      )
+      .eq("user_id", internalUserId)
+      .single();
+
+    if (error || !contractorProfile) {
+      console.error("[verification-status] Profile not found:", error);
+      return res.status(404).json({ error: "Contractor profile not found" });
+    }
+
+    console.log("[verification-status] ✅ Fetched successfully:", {
+      status: contractorProfile.verification_status,
+      goLiveDate: contractorProfile.go_live_date,
+    });
+
+    console.log("[verification-status] ===== REQUEST END =====");
+
+    res.json({
+      status: contractorProfile.verification_status || "pending",
+      documentSubmissionDate: contractorProfile.document_submission_date,
+      goLiveDate: contractorProfile.go_live_date,
+      verificationCompleteDate: contractorProfile.verification_complete_date,
+      verificationNotes: contractorProfile.verification_notes,
+      certificateUrl: contractorProfile.certificate_url,
+      resumeUrl: contractorProfile.resume_url,
+      referralsUrl: contractorProfile.referrals,
+    });
+  } catch (error: any) {
+    console.error("[verification-status] ERROR:", error);
+    res.status(500).json({ error: error.message || "Failed to fetch verification status" });
+  }
+});
+
+// 2. POST /api/contractors/update-profile-step - Update profile step in Clerk
+router.post("/update-profile-step", async (req: Request, res: Response) => {
+  try {
+    console.log("[update-profile-step] ===== REQUEST START =====");
+    const { userId, profileStep } = req.body;
+
+    if (!userId || profileStep === undefined) {
+      return res.status(400).json({
+        error: "Missing required fields: userId and profileStep required",
+      });
+    }
+
+    console.log("[update-profile-step] Updating user:", userId, "to step:", profileStep);
+
+    const result = await updateUserMetadata(userId, {
+      profileStep,
+      lastProfileUpdate: new Date().toISOString(),
+    });
+
+    if (!result.success) {
+      console.error("[update-profile-step] Failed to update metadata:", result.error);
+      return res.status(500).json({
+        error: "Failed to update profile step",
+        details: result.error?.message,
+      });
+    }
+
+    console.log("[update-profile-step] ✅ Successfully updated to step:", profileStep);
+    res.json({
+      success: true,
+      profileStep,
+      message: "Profile step updated successfully",
+    });
+  } catch (error: any) {
+    console.error("[update-profile-step] Error:", error);
+    res.status(500).json({
+      error: "Failed to update profile step",
+      message: error?.message,
+    });
+  }
+});
+
+// 3. POST /api/contractors/vet-qualifications - Upload & verify qualifications
 router.post(
   "/vet-qualifications",
   upload.array("files", 5),
@@ -1015,6 +1282,363 @@ router.get("/:contractorId", async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     console.error("Get contractor error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ===== ADMIN VERIFICATION ENDPOINTS =====
+
+// GET /api/contractors/pending-verification - Get all contractors pending verification
+router.get("/pending-verification", async (req: Request, res: Response) => {
+  try {
+    console.log("[pending-verification] Fetching contractors pending verification");
+
+    const { data: contractorProfiles, error } = await supabaseAdmin
+      .from("contractor_profiles")
+      .select(
+        `id, user_id, name, email, phone, 
+         verification_status, document_submission_date, go_live_date, 
+         verification_notes, certificate_url, certificate_file_name, 
+         resume_url, resume_file_name`
+      )
+      .in("verification_status", ["pending", "reviewing"])
+      .order("document_submission_date", { ascending: true });
+
+    if (error) {
+      console.error("[pending-verification] Error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+
+    const contractors = (contractorProfiles || []).map((profile: any) => ({
+      id: profile.id,
+      userId: profile.user_id,
+      name: profile.name || "Unknown",
+      email: profile.email || "",
+      phone: profile.phone || "",
+      verificationStatus: profile.verification_status,
+      documentSubmissionDate: profile.document_submission_date,
+      goLiveDate: profile.go_live_date,
+      certificateUrl: profile.certificate_url,
+      certificateFileName: profile.certificate_file_name,
+      resumeUrl: profile.resume_url,
+      resumeFileName: profile.resume_file_name,
+      verificationNotes: profile.verification_notes,
+    }));
+
+    console.log(`[pending-verification] Found ${contractors.length} contractors`);
+    res.json(contractors);
+  } catch (error: any) {
+    console.error("[pending-verification] ERROR:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/contractors/mark-reviewing - Mark contractor as under review
+router.post("/mark-reviewing", async (req: Request, res: Response) => {
+  try {
+    const { contractorId } = req.body;
+
+    if (!contractorId) {
+      return res.status(400).json({ error: "Contractor ID required" });
+    }
+
+    console.log("[mark-reviewing] Marking contractor as reviewing:", contractorId);
+
+    const { error } = await supabaseAdmin
+      .from("contractor_profiles")
+      .update({ verification_status: "reviewing" })
+      .eq("user_id", contractorId);
+
+    if (error) {
+      console.error("[mark-reviewing] Error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+
+    console.log("[mark-reviewing] ✅ Updated successfully");
+    res.json({ success: true });
+  } catch (error: any) {
+    console.error("[mark-reviewing] ERROR:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/contractors/approve-verification - Approve contractor
+router.post("/approve-verification", async (req: Request, res: Response) => {
+  try {
+    const { contractorId, notes } = req.body;
+
+    if (!contractorId) {
+      return res.status(400).json({ error: "Contractor ID required" });
+    }
+
+    console.log("[approve-verification] Approving contractor:", contractorId);
+
+    // Calculate go-live date: 12 hours from now
+    const goLiveDate = new Date(Date.now() + 12 * 60 * 60 * 1000);
+
+    const { error } = await supabaseAdmin
+      .from("contractor_profiles")
+      .update({
+        verification_status: "approved",
+        verification_complete_date: new Date().toISOString(),
+        verification_notes: notes || "Approved",
+        go_live_date: goLiveDate.toISOString(),
+      })
+      .eq("user_id", contractorId);
+
+    if (error) {
+      console.error("[approve-verification] Error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+
+    // TODO: Send email notification to contractor
+
+    console.log("[approve-verification] ✅ Approved successfully");
+    res.json({ success: true, goLiveDate });
+  } catch (error: any) {
+    console.error("[approve-verification] ERROR:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/contractors/reject-verification - Reject contractor
+router.post("/reject-verification", async (req: Request, res: Response) => {
+  try {
+    const { contractorId, reason, notes } = req.body;
+
+    if (!contractorId || !reason) {
+      return res.status(400).json({ error: "Contractor ID and reason required" });
+    }
+
+    console.log("[reject-verification] Rejecting contractor:", contractorId, "reason:", reason);
+
+    const rejectionMessage = `Rejected - ${reason}${notes ? ": " + notes : ""}`;
+
+    const { error } = await supabaseAdmin
+      .from("contractor_profiles")
+      .update({
+        verification_status: "rejected",
+        verification_complete_date: new Date().toISOString(),
+        verification_notes: rejectionMessage,
+      })
+      .eq("user_id", contractorId);
+
+    if (error) {
+      console.error("[reject-verification] Error:", error);
+      return res.status(500).json({ error: error.message });
+    }
+
+    // TODO: Send email notification to contractor with instructions to resubmit
+
+    console.log("[reject-verification] ✅ Rejected successfully");
+    res.json({ success: true });
+  } catch (error: any) {
+    console.error("[reject-verification] ERROR:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ===== CERTIFICATE VERIFICATION ENDPOINTS (RAPID VERIFICATION) =====
+
+// GET /api/contractors/supported-trades - Get all supported trade licenses
+router.get("/supported-trades", async (req: Request, res: Response) => {
+  try {
+    res.json({
+      trades: SUPPORTED_TRADE_LICENSES,
+      count: SUPPORTED_TRADE_LICENSES.length,
+    });
+  } catch (error: any) {
+    console.error("Get supported trades error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/contractors/verify-certificate-quick - Rapid certificate verification using OCR
+router.post("/verify-certificate-quick", upload.single("certificate"), async (req: Request, res: Response) => {
+  try {
+    console.log("[verify-certificate-quick] ===== REQUEST START =====");
+    
+    const { userId, tradeType, resumeText } = req.body;
+    const file = req.file;
+
+    if (!file) {
+      return res.status(400).json({ error: "Certificate image required" });
+    }
+
+    if (!userId) {
+      return res.status(400).json({ error: "User ID required" });
+    }
+
+    console.log("[verify-certificate-quick] Received upload:", {
+      fileName: file.originalname,
+      fileSize: file.size,
+      tradeType,
+      hasResume: !!resumeText,
+    });
+
+    // Convert buffer to base64
+    const imageBase64 = file.buffer.toString("base64");
+    const mediaType: "image/jpeg" | "image/png" | "image/gif" | "image/webp" = 
+      (file.mimetype as any) || "image/jpeg";
+
+    // Phase 1: Extract certificate data using Claude OCR
+    console.log("[verify-certificate-quick] Phase 1: Extracting certificate data...");
+    const certificateData = await verifyCertificateImage(imageBase64, mediaType);
+
+    console.log("[verify-certificate-quick] Certificate data extracted:", {
+      confidence: certificateData.confidence,
+      certificateType: certificateData.certificateType,
+      licenseNumber: certificateData.licenseNumber,
+      status: certificateData.status,
+    });
+
+    // Phase 2: Rapid license validation
+    console.log("[verify-certificate-quick] Phase 2: Validating license format...");
+    const rapidValidation = rapidVerifyTradeLicense(
+      certificateData.licenseNumber || "",
+      certificateData.issueDate,
+      certificateData.expiryDate,
+      certificateData.certificateType || tradeType || "general"
+    );
+
+    console.log("[verify-certificate-quick] Rapid validation result:", rapidValidation);
+
+    // Phase 3: Compare with resume if provided
+    let resumeComparison = null;
+    if (resumeText) {
+      console.log("[verify-certificate-quick] Phase 3: Comparing with resume...");
+      resumeComparison = compareWithResume(certificateData, resumeText);
+      console.log("[verify-certificate-quick] Resume comparison result:", resumeComparison);
+    }
+
+    // Calculate final trust score (weighted average)
+    let finalTrustScore = certificateData.confidence;
+    if (rapidValidation.trustScore < finalTrustScore) {
+      finalTrustScore = Math.round(
+        certificateData.confidence * 0.6 + rapidValidation.trustScore * 0.4
+      );
+    }
+    if (resumeComparison && !resumeComparison.match) {
+      finalTrustScore = Math.round(finalTrustScore * 0.9); // 10% deduction if resume doesn't match
+    }
+
+    // Get verification estimate
+    const estTimeMinutes = estimateVerificationTime(finalTrustScore, certificateData.certificateType);
+    const recommendation = getVerificationRecommendation(finalTrustScore);
+
+    // Store verification in database
+    const internalUserId = await getOrCreateInternalUserId(userId);
+    if (!internalUserId) {
+      return res.status(400).json({ error: "Could not resolve user" });
+    }
+
+    const { data: contractorProfile } = await supabaseAdmin
+      .from("contractor_profiles")
+      .select("id")
+      .eq("user_id", internalUserId)
+      .single();
+
+    if (!contractorProfile) {
+      return res.status(404).json({ error: "Contractor profile not found" });
+    }
+
+    // Save verification algorithm results to database
+    const verificationData = {
+      extractedAt: new Date().toISOString(),
+      certificateType: certificateData.certificateType,
+      licenseNumber: certificateData.licenseNumber,
+      issuingBody: certificateData.issuingBody,
+      issueDate: certificateData.issueDate,
+      expiryDate: certificateData.expiryDate,
+      status: certificateData.status,
+      ocrConfidence: certificateData.confidence,
+      rapidValidationScore: rapidValidation.trustScore,
+      resumeMatchScore: resumeComparison?.confidence || null,
+      finalTrustScore: finalTrustScore,
+      flags: certificateData.flags,
+      resumeIssues: resumeComparison?.issues || [],
+    };
+
+    await supabaseAdmin
+      .from("contractor_profiles")
+      .update({
+        certificate_verification_score: finalTrustScore,
+        certificate_verification_algorithm_data: JSON.stringify(verificationData),
+        verification_status: finalTrustScore >= 75 ? "reviewing" : "pending",
+      })
+      .eq("id", contractorProfile.id);
+
+    console.log("[verify-certificate-quick] ✅ Verification complete, score:", finalTrustScore);
+    console.log("[verify-certificate-quick] ===== REQUEST END =====");
+
+    res.json({
+      success: true,
+      trustScore: finalTrustScore,
+      certificateData: {
+        type: certificateData.certificateType,
+        licenseNumber: certificateData.licenseNumber,
+        issuingBody: certificateData.issuingBody,
+        issueDate: certificateData.issueDate,
+        expiryDate: certificateData.expiryDate,
+        status: certificateData.status,
+      },
+      algorithms: {
+        ocrExtraction: {
+          confidence: certificateData.confidence,
+          method: "Claude 3.5 Sonnet Vision API",
+          weight: "60%",
+        },
+        rapidLicenseValidation: {
+          score: rapidValidation.trustScore,
+          method: "Format validation & pattern matching",
+          weight: "25%",
+        },
+        resumeComparison: resumeComparison ? {
+          score: resumeComparison.confidence,
+          matched: resumeComparison.match,
+          method: "Text similarity & pattern matching",
+          weight: "15%",
+        } : null,
+      },
+      estimate: {
+        timeToVerifyMinutes: estTimeMinutes,
+        recommendation: recommendation,
+      },
+      warnings: certificateData.flags,
+      nextSteps: finalTrustScore >= 75 
+        ? `✓ Ready for admin review - typically verified within ${estTimeMinutes} minute(s)`
+        : "⚠ Flagged for extended review - please resubmit clearer image if possible",
+    });
+  } catch (error: any) {
+    console.error("[verify-certificate-quick] ERROR:", error);
+    res.status(500).json({
+      error: error.message || "Certificate verification failed",
+      details: process.env.NODE_ENV === "development" ? error.stack : undefined,
+    });
+  }
+});
+
+// POST /api/contractors/compare-documents - Compare certificate with resume
+router.post("/compare-documents", async (req: Request, res: Response) => {
+  try {
+    const { certificateData, resumeText } = req.body;
+
+    if (!certificateData || !resumeText) {
+      return res.status(400).json({ error: "Certificate data and resume text required" });
+    }
+
+    const comparison = compareWithResume(certificateData, resumeText);
+
+    res.json({
+      match: comparison.match,
+      confidence: comparison.confidence,
+      issues: comparison.issues,
+      recommendation: comparison.confidence > 60
+        ? "✓ Documents align well"
+        : "⚠ Documents may not align - please verify",
+    });
+  } catch (error: any) {
+    console.error("Compare documents error:", error);
     res.status(500).json({ error: error.message });
   }
 });

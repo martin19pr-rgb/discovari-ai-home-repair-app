@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertCircle, Upload, X, Camera, Mic } from "lucide-react";
+import { AlertCircle, Upload, X, Camera, Mic, MessageSquare } from "lucide-react";
 import CameraScanner from "@/components/CameraScanner";
 import { apiService } from "@/services/apiService";
 import { PricingEngine } from "@/services/pricingEngine";
@@ -495,6 +495,15 @@ export default function ReportDamage() {
             ) : (
               <span>{step === 2 ? "Submit Report" : "Continue"}</span>
             )}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => navigate("/messages")}
+            className="flex items-center gap-2"
+          >
+            <MessageSquare className="h-4 w-4" />
+            Chat with Support
           </Button>
         </div>
       </form>

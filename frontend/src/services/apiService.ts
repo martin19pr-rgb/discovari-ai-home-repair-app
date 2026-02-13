@@ -516,6 +516,52 @@ class ApiService {
   }
 
   /**
+   * Get user profile from backend
+   */
+  async getProfile(): Promise<{ role: string; profileStep?: number } | null> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${this.baseUrl}/api/auth/profile`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          return null;
+        }
+        throw new Error('Failed to fetch profile');
+      }
+
+      return await response.json();
+    } catch (error: any) {
+      console.error('Error fetching profile:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Create or update user profile
+   */
+  async createProfile(data: { role: string; profileStep?: number }): Promise<void> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${this.baseUrl}/api/auth/profile`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(data),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create profile');
+      }
+    } catch (error: any) {
+      console.error('Error creating profile:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Get real-time contractor status (for WebSocket or polling)
    */
   async subscribeToContractorStatus(

@@ -16,7 +16,8 @@ const Index = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (isLoaded && user && user.publicMetadata?.profileComplete) {
+    if (isLoaded && user && user.unsafeMetadata?.profileComplete) {
+      const role = (user.unsafeMetadata?.role as string) || 'homeowner';
       navigate("/dashboard");
     }
   }, [user, isLoaded, navigate]);

@@ -19,9 +19,9 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
     return <Navigate to="/sign-in" replace />; // Redirect to sign-in if not authenticated
   }
 
-  // Role check (assume role is in user.publicMetadata.role; adjust if stored elsewhere)
-  const userRole = user.publicMetadata.role as string | undefined;
-  if (requiredRole && userRole !== requiredRole) {
+  // Role check (assume role is in user.unsafeMetadata.role; adjust if stored elsewhere)
+  const role = (user?.unsafeMetadata?.role as string) || 'homeowner';
+  if (requiredRole && role !== requiredRole) {
     return <Navigate to="/dashboard" replace />; // Or to an access denied page
   }
 

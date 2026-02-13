@@ -18,7 +18,8 @@ import {
   UserButton,
   useUser,
 } from "@clerk/clerk-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import HamburgerMenu from "@/components/HamburgerMenu";
 
 // Pages
 import LandingPage from "@/pages/Index";
@@ -32,41 +33,70 @@ import ContractorMatchingPage from "@/pages/ContractorMatchingPage";
 import BookingTrackingPage from "@/pages/BookingTrackingPage";
 import RatingPage from "@/pages/RatingPage";
 import ChatDemo from "@/pages/ChatDemo";
+import ChatPage from "@/pages/chat";
+import ChatConversationsList from "@/pages/ChatConversationsList";
 import ProfilePage from "@/pages/profile";
 import SettingsPage from "@/pages/settings";
 import PaymentHistoryPage from "@/pages/PaymentHistory";
+
+// Authentication Pages
+import SignInPage from "@/pages/SignInPage";
+import SignUpPage from "@/pages/SignUpPage";
+import AuthRedirect from "@/pages/AuthRedirect";
 
 // Contractor Onboarding Pages
 import ContractorUnifiedOnboarding from "@/pages/contractor/ContractorUnifiedOnboarding";
 import ContractorGoLiveSuccess from "@/pages/contractor/ContractorGoLiveSuccess";
 
+// Admin Pages
+import ContractorVerification from "@/pages/admin/ContractorVerification";
+
 // Components
 import MobileNavSidebar from "@/components/MobileNavSidebar";
+import VoiceAssistantMicrophone from "@/components/VoiceAssistantMicrophone";
 
 import "./App.css";
 
 const queryClient = new QueryClient();
 
-// Post-Signup Redirect Handler for Contractors
+// Post-Signup Redirect Handler - Routes users to appropriate dashboard after authentication
 const PostSignupRedirect = ({ children }: { children: React.ReactNode }) => {
   const navigate = useNavigate();
   const { isLoaded, isSignedIn, user } = useUser();
-  const role = (user?.publicMetadata?.role as string) || "homeowner";
-  const profileStep = (user?.publicMetadata?.profileStep as number) || 0;
+  const role = (user?.unsafeMetadata?.role as string) || "homeowner";
+  const profileStep = (user?.unsafeMetadata?.profileStep as number) || 0;
 
   useEffect(() => {
-    if (isLoaded && isSignedIn && role === "contractor") {
-      // Check if this is a new contractor signup (no profile created yet)
-      const createdAt = user?.createdAt;
-      const now = new Date();
-      const minutesSinceCreation = (now.getTime() - (createdAt?.getTime() || 0)) / 60000;
+    if (!isLoaded || !isSignedIn) return;
 
-      // If account created less than 2 minutes ago and hasn't completed profile
-      if (minutesSinceCreation < 2 && (profileStep === undefined || profileStep === null || profileStep < 5)) {
-        // New contractor signup - redirect to unified onboarding
+    // Only redirect if coming from auth flow (auth-redirect, sign-in, sign-up)
+    // Don't redirect if user manually navigates to landing page "/"
+    const isAuthFlow = window.location.pathname === '/auth-redirect' || 
+                       window.location.pathname === '/sign-in' || 
+                       window.location.pathname === '/sign-up';
+    
+    if (!isAuthFlow && window.location.pathname === '/') {
+      // User is on landing page, let them stay there
+      return;
+    }
+
+    // Determine where to redirect user after sign-in/sign-up
+    if (role === "contractor") {
+      // For contractors: redirect to onboarding if profile not complete, otherwise dashboard
+      if (profileStep === undefined || profileStep === null || profileStep < 5) {
         if (!["/contractor/onboarding", "/contractor/go-live-success", "/contractor-dashboard"].includes(window.location.pathname)) {
           navigate("/contractor/onboarding", { replace: true });
         }
+      } else {
+        // Profile complete - go to dashboard
+        if (!["/contractor-dashboard", "/contractor/onboarding", "/contractor/go-live-success"].includes(window.location.pathname)) {
+          navigate("/contractor-dashboard", { replace: true });
+        }
+      }
+    } else {
+      // For homeowners: redirect to dashboard
+      if (!["/homeowner-dashboard", "/"].includes(window.location.pathname)) {
+        navigate("/homeowner-dashboard", { replace: true });
       }
     }
   }, [isLoaded, isSignedIn, user, role, profileStep, navigate]);
@@ -79,7 +109,8 @@ const Header = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isSignedIn, user } = useUser();
-  const role = (user?.publicMetadata?.role as string) || "homeowner";
+  const role = (user?.unsafeMetadata?.role as string) || "homeowner";
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Hide header on onboarding pages
   if (
@@ -103,13 +134,20 @@ const Header = () => {
   return (
     <header className="sticky top-0 z-30 border-b border-border/40 bg-background/80 backdrop-blur-sm">
       <div className="container mx-auto flex h-16 items-center justify-between px-4 lg:px-8">
+        {/* Hamburger Menu - Left */}
+        <div className="flex items-center gap-4">
+          <HamburgerMenu isOpen={menuOpen} setIsOpen={setMenuOpen} />
+        </div>
+
+        {/* Logo - Center-left */}
         <div
-          className="cursor-pointer text-2xl font-bold text-primary"
+          className="cursor-pointer text-2xl font-bold text-primary flex-1 ml-4"
           onClick={handleLogoClick}
         >
           Discovari AI
         </div>
 
+        {/* Auth Buttons - Right */}
         <div className="flex items-center gap-4 ml-auto">
           <SignedOut>
             <SignInButton mode="modal">
@@ -152,8 +190,8 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 // Landing Page Route - Redirects contractors to their dashboard/onboarding
 const LandingPageRoute = () => {
   const { isLoaded, isSignedIn, user } = useUser();
-  const role = (user?.publicMetadata?.role as string) || "homeowner";
-  const profileStep = (user?.publicMetadata?.profileStep as number) || 0;
+  const role = (user?.unsafeMetadata?.role as string) || "homeowner";
+  const profileStep = (user?.unsafeMetadata?.profileStep as number) || 0;
 
   if (!isLoaded) {
     return (
@@ -180,8 +218,8 @@ const LandingPageRoute = () => {
 // Dashboard Route Component - Routes to correct dashboard based on role
 const DashboardRoute = () => {
   const { user } = useUser();
-  const role = (user?.publicMetadata?.role as string) || "homeowner";
-  const profileStep = (user?.publicMetadata?.profileStep as number) || 0;
+  const role = (user?.unsafeMetadata?.role as string) || "homeowner";
+  const profileStep = (user?.unsafeMetadata?.profileStep as number) || 0;
 
   // If contractor hasn't started profile, redirect to unified onboarding
   if (role === "contractor") {
@@ -223,6 +261,11 @@ const App = () => {
                   path="/contractor-signup"
                   element={<ContractorSignup />}
                 />
+
+                {/* Clerk Authentication Routes */}
+                <Route path="/sign-in" element={<SignInPage />} />
+                <Route path="/sign-up" element={<SignUpPage />} />
+                <Route path="/auth-redirect" element={<AuthRedirect />} />
 
                 {/* Authentication Routes */}
                 <Route
@@ -360,7 +403,15 @@ const App = () => {
                   path="/messages"
                   element={
                     <ProtectedRoute>
-                      <ChatDemo />
+                      <ChatConversationsList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/chat/:conversationId"
+                  element={
+                    <ProtectedRoute>
+                      <ChatPage />
                     </ProtectedRoute>
                   }
                 />
@@ -391,11 +442,26 @@ const App = () => {
                   }
                 />
 
+                {/* Admin Routes */}
+                <Route
+                  path="/admin/contractor-verification"
+                  element={
+                    <ProtectedRoute>
+                      <ContractorVerification />
+                    </ProtectedRoute>
+                  }
+                />
+
                 {/* Fallback */}
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </main>
           </div>
+
+          {/* Voice Assistant Microphone - Available to signed-in users */}
+          <SignedIn>
+            <VoiceAssistantMicrophone />
+          </SignedIn>
 
           <Toaster />
           <Sonner position="bottom-right" />

@@ -32,7 +32,7 @@ export const MobileNavSidebar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useUser();
-  const role = (user?.publicMetadata?.role as string) || "homeowner";
+  const role = (user?.unsafeMetadata?.role as string) || "homeowner";
 
   // Homeowner navigation items
   const homeownerNavItems: NavItem[] = [
@@ -153,9 +153,9 @@ export const MobileNavSidebar = () => {
 
           {/* Navigation Items - Icon + Label */}
           <nav className="p-2 space-y-1">
-            {navItems.map((item) => (
+            {navItems.map((item, index) => (
               <button
-                key={item.path}
+                key={`${item.path}-${index}`}
                 onClick={() => handleNavigation(item.path)}
                 className={cn(
                   "w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all duration-200 font-medium text-sm",

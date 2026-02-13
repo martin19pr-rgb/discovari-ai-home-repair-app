@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { ArrowRight, Briefcase, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SignUpButton } from "@clerk/clerk-react";
+import { SignUpButton, SignInButton } from "@clerk/clerk-react";
 import { useNavigate } from "react-router-dom";
 import BlueprintGrid from "./BlueprintGrid";
 
@@ -74,7 +74,7 @@ const HeroSection = () => {
               transition={{ delay: 0.5 }}
               className="flex flex-col gap-4 sm:flex-row"
             >
-              <SignUpButton mode="modal">
+              <SignUpButton mode="modal" fallbackRedirectUrl="/homeowner-dashboard">
                 <Button
                   size="lg"
                   className="group relative overflow-hidden bg-primary px-8 text-primary-foreground hover:bg-primary/90"
